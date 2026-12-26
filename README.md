@@ -14,6 +14,7 @@ Teleprompter web — roteiro com rolagem automática, webcam de fundo e gravaç�
 - **Linha de leitura** de referência no centro do palco.
 - **Roteiro:** edição inline, **carregar `.txt`** (botão ou arrastar-e-soltar) e **exportar `.txt`**.
 - **Webcam de fundo** atrás do texto, com **palco redimensionável** e seleção de **câmera e microfone**.
+- **Desfoque de fundo** na prévia e na gravação. Ligue a câmera e ative **Desfocar fundo** antes de gravar. O efeito mantém a pessoa em foco e pode ser desligado entre gravações.
 - **Gravação em MP4** (com áudio) — grava a *câmera limpa*, sem o texto sobreposto — com **preview antes de baixar**. Cai para WebM automaticamente em navegadores que não suportam gravar MP4 (ex.: Firefox).
 
 > ⚠️ **HTTPS é obrigatório para câmera/microfone.** A API `getUserMedia` só funciona em *secure context* (HTTPS ou `localhost`). Em produção, a webcam e a gravação dependem do SSL estar ativo.
@@ -41,6 +42,7 @@ Teleprompter web — roteiro com rolagem automática, webcam de fundo e gravaç�
 
 - **React 18** + **Vite 6** — SPA, sem backend.
 - APIs do navegador: `getUserMedia`, `MediaRecorder`, Web Audio (beep), Container Query Units (CSS).
+- O desfoque usa o [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter?tab=Web) com o modelo [Selfie Segmenter Landscape](https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/1/selfie_segmenter_landscape.tflite) ([Apache 2.0](public/mediapipe-license.txt)). O navegador só carrega esses recursos ao ativar o efeito e processa os quadros localmente em um Web Worker.
 
 ---
 

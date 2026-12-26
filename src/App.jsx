@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { startBackgroundBlur } from './backgroundBlur'
 import './App.css'
 
 const STR = {
@@ -48,6 +49,10 @@ Happy recording!`,
     defaultCamera: 'Default camera',
     defaultMic: 'Default microphone',
     microphone: 'Microphone',
+    blur: 'Blur background',
+    blurTitle: 'Blur the background in the preview and recording',
+    blurLoading: 'Preparing blur…',
+    blurError: 'Background blur failed. The camera is back to normal.',
     record: 'Record',
     stop: 'Stop',
     viewRecording: 'View recording',
@@ -113,6 +118,10 @@ Boa gravação!`,
     defaultCamera: 'Câmera padrão',
     defaultMic: 'Microfone padrão',
     microphone: 'Microfone',
+    blur: 'Desfocar fundo',
+    blurTitle: 'Desfocar o fundo na prévia e na gravação',
+    blurLoading: 'Preparando…',
+    blurError: 'Falha ao desfocar o fundo. A câmera voltou ao modo normal.',
     record: 'Gravar',
     stop: 'Parar',
     viewRecording: 'Ver gravação',
@@ -179,6 +188,9 @@ function App() {
 
   const [cameraOn, setCameraOn] = useState(false)
   const [cameraError, setCameraError] = useState(null)
+  const [blurEnabled, setBlurEnabled] = useState(false)
+  const [blurredStream, setBlurredStream] = useState(null)
+  const blurLoading = blurEnabled && !blurredStream
   const [recording, setRecording] = useState(false)
   const [recordedUrl, setRecordedUrl] = useState(null)
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -195,6 +207,7 @@ function App() {
   const lastTimeRef = useRef(null)
   const fileInputRef = useRef(null)
   const videoRef = useRef(null)
+  const blurCanvasRef = useRef(null)
   const stageRef = useRef(null)
   const streamRef = useRef(null)
   const recorderRef = useRef(null)
@@ -347,7 +360,7 @@ function App() {
       return
     }
     // encerra um stream anterior antes de abrir outro (troca de dispositivo)
-    streamRef.current?.getTracks().forEach((t) => t.stop())
+    stopCamera()
     const camId = selectedCamRef.current
     const micId = selectedMicRef.current
     try {
@@ -360,10 +373,12 @@ function App() {
         audio: micId ? { deviceId: { exact: micId } } : true,
       })
       streamRef.current = stream
+      stream.getVideoTracks()[0].addEventListener('ended', stopCamera)
       if (videoRef.current) {
         videoRef.current.srcObject = stream
         await videoRef.current.play().catch(() => {})
       }
+      if (streamRef.current !== stream) return
       setCameraOn(true)
       refreshDevices() // agora com permissão, os rótulos vêm preenchidos
     } catch (err) {
@@ -375,7 +390,7 @@ function App() {
       }
       setCameraError(map[err?.name] || tr.cameraError)
     }
-  }, [refreshDevices])
+  }, [refreshDevices, stopCamera])
 
   const toggleCamera = useCallback(() => {
     if (cameraOn) stopCamera()
@@ -406,7 +421,7 @@ function App() {
   }
 
   const startRecording = useCallback(() => {
-    const stream = streamRef.current
+    const stream = blurEnabled ? blurredStream : streamRef.current
     if (!stream) return
     if (recordedUrlRef.current) {
       URL.revokeObjectURL(recordedUrlRef.current)
@@ -432,7 +447,7 @@ function App() {
     recorderRef.current = recorder
     setElapsed(0)
     setRecording(true)
-  }, [])
+  }, [blurEnabled, blurredStream])
 
   const stopRecording = useCallback(() => {
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
@@ -441,6 +456,24 @@ function App() {
     recorderRef.current = null
     setRecording(false)
   }, [])
+
+  useEffect(() => {
+    if (!cameraOn || !blurEnabled) return
+    const stopBlur = startBackgroundBlur(
+      videoRef.current,
+      blurCanvasRef.current,
+      setBlurredStream,
+      () => {
+        stopRecording()
+        setBlurEnabled(false)
+        setCameraError(tRef.current.blurError)
+      },
+    )
+    return () => {
+      stopBlur()
+      setBlurredStream(null)
+    }
+  }, [cameraOn, blurEnabled, stopRecording])
 
   const toggleRecording = useCallback(() => {
     if (recording) stopRecording()
@@ -882,13 +915,33 @@ function App() {
                   </option>
                 ))}
               </select>
+              <button
+                className={`btn blur-btn ${blurEnabled ? 'active' : ''}`}
+                aria-label={t.blur}
+                aria-pressed={blurEnabled}
+                aria-busy={blurLoading}
+                title={t.blurTitle}
+                disabled={recording}
+                onClick={() => {
+                  setCameraError(null)
+                  setBlurEnabled((enabled) => !enabled)
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.5" />
+                  <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+                  <path d="M3 5h.01M2 10h.01M3 15h.01M21 5h.01M22 10h.01M21 15h.01" />
+                </svg>
+                {blurLoading ? t.blurLoading : t.blur}
+              </button>
             </>
           )}
 
           <button
             className={`btn rec ${recording ? 'is-recording' : ''}`}
             onClick={toggleRecording}
-            disabled={!cameraOn}
+            disabled={!cameraOn || blurLoading}
             title={t.recordShortcut}
           >
             {recording ? `⏹ ${t.stop} (${fmtTime(elapsed)})` : `⏺ ${t.record}`}
@@ -898,7 +951,7 @@ function App() {
               🎬 {t.viewRecording}
             </button>
           )}
-          {cameraError && <span className="file-error">{cameraError}</span>}
+          {cameraError && <span className="file-error" role="alert">{cameraError}</span>}
         </div>
       </header>
 
@@ -919,6 +972,13 @@ function App() {
           muted
           playsInline
         />
+        {cameraOn && blurEnabled && (
+          <canvas
+            ref={blurCanvasRef}
+            className={`camera-bg ${blurredStream ? 'on' : ''} ${mirror ? 'mirror' : ''}`}
+            aria-hidden="true"
+          />
+        )}
         {recording && (
           <div className="rec-badge">● REC {fmtTime(elapsed)}</div>
         )}

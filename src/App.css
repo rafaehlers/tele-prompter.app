@@ -182,6 +182,12 @@
   transform: scaleX(-1);
 }
 
+.blur-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .rec-badge {
   position: absolute;
   top: 12px;
